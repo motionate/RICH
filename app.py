@@ -1,0 +1,191 @@
+import csv
+import json
+import math
+import re
+import threading
+import time
+import urllib.request
+from datetime import datetime, timezone, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import radar
+
+DB = Path(__file__).with_name('watch.json')
+CN = timezone(timedelta(hours=8))
+lock = threading.RLock()
+busy = set()
+
+
+def now():
+    return datetime.now(CN)
+
+
+def load():
+    return json.loads(DB.read_text()) if DB.exists() else {}
+
+
+def save(data):
+    tmp = DB.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(data, ensure_ascii=False))
+    tmp.replace(DB)
+
+
+def normalize(rows):
+    values = {}
+    for day, price in rows:
+        date = datetime.strptime(day.replace('/', '-'), '%Y-%m-%d' if '-' in day or '/' in day else '%Y%m%d')
+        value = float(price)
+        if not math.isfinite(value) or value <= 0 or date.date() > now().date():
+            raise ValueError
+        values[date.date().isoformat()] = value
+    if len(values) < 2:
+        raise ValueError
+    return sorted(values.items())[-150:]
+
+
+def imported(body):
+    try:
+        s = body.decode('utf-8-sig')
+    except UnicodeError:
+        s = body.decode('gb18030')
+    rows = [list(map(str.strip, row)) for row in csv.reader(s.splitlines(), delimiter='\t' if '\t' in s else ',')]
+    for i, header in enumerate(rows):
+        if '日期' in header and ('收盘' in header or '收盘价' in header):
+            d = header.index('日期')
+            p = header.index('收盘' if '收盘' in header else '收盘价')
+            return normalize((r[d], r[p]) for r in rows[i+1:] if r and re.match(r'^\d{4}', r[0]))
+    raise ValueError
+
+
+def fetch(code):
+    key = ('sh' if code.startswith('6') else 'sz') + code
+    url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=' + key + ',day,,,150,qfq'
+    with urllib.request.urlopen(url, timeout=10) as response:
+        item = json.load(response)['data'][key]
+    bars = item.get('qfqday') or item['day']
+    return normalize((r[0], r[2]) for r in bars)
+
+
+def summary(item):
+    rows = item['rows']
+    if not rows:
+        return item
+    prices = [r[1] for r in rows]
+    change = (prices[-1] / prices[-2] - 1) * 100
+    alerts = ['日涨跌幅达到阈值'] if abs(change) + 1e-9 >= item['limit'] else []
+    if len(prices) >= 21:
+        prev = prices[-2] - sum(prices[-21:-1])/20
+        cur = prices[-1] - sum(prices[-20:])/20
+        if prev <= 0 < cur:
+            alerts.append('上穿 MA20')
+        if prev >= 0 > cur:
+            alerts.append('下穿 MA20')
+    return dict(item, change=change, alerts=alerts)
+
+
+def refresh(code):
+    with lock:
+        item = load().get(code)
+        if not item or code in busy or item['source'] != '腾讯日线':
+            return
+        busy.add(code)
+    try:
+        rows = fetch(code)
+        error = ''
+    except Exception as exc:
+        error = '更新失败 · ' + type(exc).__name__
+    with lock:
+        busy.discard(code)
+        data = load()
+        if data.get(code, {}).get('id') == item['id']:
+            if not error:
+                data[code]['rows'] = rows
+            data[code].update(error=error, checked=now().strftime('%m-%d %H:%M'))
+            save(data)
+
+
+def schedule():
+    last = None
+    while True:
+        t = now()
+        if last is None or (last != t.date() and t.weekday() < 5 and (t.hour,t.minute) >= (15,30)):
+            for code in list(load()):
+                refresh(code)
+            last = t.date() if (t.hour,t.minute) >= (15,30) else False
+        time.sleep(30)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, obj, status=200, mime='text/html'):
+        html = isinstance(obj, bytes)
+        body = obj if html else json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', (mime if html else 'application/json') + '; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == '/':
+            return self.reply(DB.with_name('index.html').read_bytes())
+        if self.path in ('/dashboard.js', '/style.css'):
+            mime = 'text/css' if self.path.endswith('css') else 'text/javascript'
+            return self.reply(DB.with_name(self.path[1:]).read_bytes(), mime=mime)
+        if self.path == '/api/radar':
+            return self.reply(radar.snapshot())
+        if self.path == '/api':
+            return self.reply({k: summary(v) for k,v in load().items()})
+        self.send_error(404)
+
+    def do_POST(self):
+        if self.path.startswith('/api/radar/') and self.headers.get('X-Rich') == '1':
+            kind = self.path.removeprefix('/api/radar/')
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if kind not in radar.SLOTS or not 0 <= size <= 2048:
+                    raise ValueError
+                body = self.rfile.read(size)
+                words = radar.keywords(body.decode()) if kind == 'seats' and body else None
+                if not radar.start(kind, words):
+                    return self.reply('数据正在更新，请稍后重试', 409)
+                return self.reply(True, 202)
+            except ValueError:
+                return self.reply('请输入 1 至 8 个关键词，每个为 2 至 32 个汉字、字母或数字', 400)
+        match = re.fullmatch(r'/(add|import|delete|refresh|limit)/((?:60[0135]|68[89]|00[0123]|30[012])\d{3})', self.path)
+        if not match or self.headers.get('X-Rich') != '1':
+            return self.reply('请填写有效的沪深 A 股代码', 400)
+        op, code = match.groups()
+        try:
+            size = int(self.headers.get('Content-Length',0))
+            if not 0 <= size <= 2000000:
+                raise ValueError
+            body = self.rfile.read(size)
+            with lock:
+                data = load()
+                if op in ('add','import'):
+                    if code in data and (op == 'add' or data[code]['source'] != '文件'):
+                        return self.reply('已存在，如需更换数据源请先移除',400)
+                    rows = imported(body) if op == 'import' else []
+                    data[code] = dict(id=time.time_ns(), rows=rows, source='文件' if rows else '腾讯日线',
+                                      limit=data.get(code,{}).get('limit',3), error='', checked='')
+                elif op == 'delete':
+                    del data[code]
+                elif op == 'limit':
+                    value = float(body)
+                    if not 0 < value <= 100:
+                        raise ValueError
+                    data[code]['limit'] = value
+                save(data)
+            if op in ('add','refresh'):
+                refresh(code)
+            self.reply(True)
+        except (ValueError, KeyError, IndexError, csv.Error):
+            self.reply('请检查阈值或文件，至少需要两天有效的日期和收盘价',400)
+
+
+if __name__ == '__main__':
+    server = ThreadingHTTPServer(('127.0.0.1', 8765), Handler)
+    threading.Thread(target=radar.schedule, daemon=True).start()
+    threading.Thread(target=schedule, daemon=True).start()
+    server.serve_forever()

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>RICH · 隔夜观察</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/dashboard.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#scan" aria-label="RICH 首页">
+      <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+        <path d="M0 18h6v13H0zm9-8h6v21H9zm9 5h6v16h-6zm9-14h5v30h-5z"/>
+      </svg>RICH
+    </a>
+    <nav>
+      <a href="#scan">隔夜筛选</a><a href="#seats">龙虎榜<span id="notice"></span></a>
+      <a href="#review">次日复盘</a><a href="#watch">我的自选</a>
+    </nav>
+    <div id="clock">北京时间</div>
+  </div>
+</header>
+<main class="wrap">
+  <p id="failure" role="alert"></p>
+  <div id="scan">
+    <div class="heading">
+      <div><div class="eyebrow">A 股主板　/　T + 1</div><h1>隔夜观察池</h1></div>
+      <button data-refresh="quotes" class="primary">刷新行情</button>
+    </div>
+    <div class="layout">
+      <div class="column">
+        <article id="screen"></article>
+        <details class="card rules">
+          <summary>筛选条件与打分方法</summary>
+          <p>沪深主板，剔除 ST、退市标记、N/C 新股标记、除权除息标记、零波动及当前涨停的股票。要求成交额 ≥ 3 亿元、涨幅 2% 至 7%、换手率 3% 至 18%、量比 1.2 至 4。最高价不超过最低价的 1.10 倍，现价位于日内区间顶部 25%。</p>
+          <p>区间位置占 40 分，量比占 25 分（2.5 封顶），成交额占 20 分（20 亿封顶），涨幅接近 4% 占 15 分。按总分展示前 10，只用于排序，未经收益回测。龙虎榜不计分。</p>
+        </details>
+      </div>
+      <aside id="pulse"></aside>
+    </div>
+  </div>
+  <div id="seats" hidden>
+    <div class="heading">
+      <div><div class="eyebrow">盘后披露　/　近 10 个交易日</div><h1>龙虎榜席位</h1></div>
+      <button data-refresh="seats" class="primary">刷新龙虎榜</button>
+    </div>
+    <article>
+      <form id="keywords">
+        <label for="terms">跟踪营业部</label>
+        <input id="terms" autocomplete="off" required placeholder="多个名称用逗号分隔">
+        <button type="submit">保存并查询</button>
+      </form>
+      <p>按营业部名称包含的文字匹配，最多 8 个关键词。同街道可能有多家券商，可填营业部全名缩小范围。公开榜单不能确认个人身份或完整持仓。</p>
+      <div class="filters">
+        <select id="branch" aria-label="按营业部筛选"></select>
+        <select id="span" aria-label="按统计周期筛选"><option value="">所有周期</option><option>单日</option><option>三日</option></select>
+        <input id="search" type="search" placeholder="查股票代码或名称" aria-label="查股票">
+      </div>
+      <div id="activity"></div>
+    </article>
+  </div>
+  <div id="review" hidden>
+    <div class="heading">
+      <div><div class="eyebrow">T + 1　/　近 20 次观察</div><h1>次日复盘</h1></div>
+      <button data-refresh="review" class="primary">更新结果</button>
+    </div>
+    <p>每个交易日 14:35–14:56 首次满足时效条件的非空名单，固定前 5 名。记录当时的报价，对比下一交易日开盘与收盘原始价。无对应日线的股票显示待确认。未计交易费用、滑点、除权和成交限制，不能视作实盘收益。</p>
+    <div id="history"></div>
+  </div>
+  <div id="watch" hidden>
+    <div class="heading">
+      <div><div class="eyebrow">日线　/　15:30 自动更新在线自选</div><h1>我的自选</h1></div>
+    </div>
+<form id="add"><input id="code" placeholder="6 位代码，如 600519" maxlength="6" required><button>＋ 在线监控</button><label>导入日线<input hidden type="file" id="file" accept=".csv,.txt,.tsv"></label></form>
+<p>先填代码，再选择在线监控或导入同花顺 CSV / TXT（日期、收盘价）。文件需手动更新。</p>
+<p id="msg" role="status"></p>
+<section><aside id="list"></aside><article id="detail"></article></section>
+
+  </div>
+  <footer>北京时间 · 运行期间工作日 14:40、14:50 筛选，15:10 更新复盘行情，17:30、19:30 查询龙虎榜。<br>行情可能延迟，隔夜有跳空、停牌和跌停无法卖出等风险。仅供观察，不自动交易。</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let data={}, selected='', period=60
+const pct=x=>x==null?'待更新':(x>0?'+':'')+x.toFixed(2)+'%'
+const color=x=>x>0?'#c93945':x<0?'#078463':'#536776'
+async function read(){
+ const res=await fetch('/api')
+ data=await res.json()
+ if(!data[selected]) selected=Object.keys(data)[0]
+ render()
+}
+async function act(op,code,body=''){
+ $('msg').textContent='处理中…'
+ try{
+ const res=await fetch('/'+op+'/'+code,{method:'POST',headers:{'X-Rich':'1'},body})
+ if(!res.ok)throw Error(await res.json())
+ selected=code
+ await read()
+ if(typeof renderDashboard==='function')renderDashboard()
+ $('msg').textContent=''
+ }catch(e){$('msg').textContent=e.message}
+}
+$('add').onsubmit=e=>{e.preventDefault();act('add',$('code').value)}
+$('file').onchange=e=>{if(e.target.files.length)act('import',$('code').value,e.target.files[0]);e.target.value=''}
+function plot(rows){
+ const prices=rows.map(r=>r[1])
+ const lines=[1,5,20].map(n=>prices.map((v,i)=>i<n-1?null:prices.slice(i+1-n,i+1).reduce((a,b)=>a+b)/n).slice(-period))
+ const vals=lines.flat().filter(v=>v!=null), lo=Math.min(...vals),hi=Math.max(...vals)
+ let svg='<svg viewBox="0 0 680 290" role="img" aria-label="收盘价及均线">'
+ for(let i=0;i<=4;i++){
+ const y=16+58*i
+ svg+='<path d="M8 '+y+'H590" stroke="#dce4e5"/><text x="600" y="'+(y+5)+'" fill="#607674">'+(hi-(hi-lo)*i/4).toFixed(2)+'</text>'
+ }
+ lines.forEach((line,j)=>{
+ const pts=line.map((v,i)=>v==null?'':(8+i*580/(line.length-1))+','+(hi===lo?132:16+232*(hi-v)/(hi-lo)))
+ svg+='<polyline fill="none" stroke="'+['#00866c','#c47816','#8063cc'][j]+'" stroke-width="'+(j?2:3)+'" points="'+pts.join(' ')+'"/>'
+ })
+ return svg+'<text x="8" y="280" fill="#607674">'+rows.slice(-period)[0][0]+'</text><text x="500" y="280" fill="#607674">'+rows.at(-1)[0]+'</text></svg>'
+}
+function render(){
+ $('list').innerHTML='自选股 · '+Object.keys(data).length+Object.entries(data).map(([c,s])=>`<button class="${selected===c?'active':''}" onclick="selected='${c}';render()">${c} ${s.alerts?.length?'🔔':''}<span style="color:${color(s.change)}">${pct(s.change)}</span></button>`).join('')
+ const s=data[selected]
+ if(!s){$('detail').innerHTML='<h2>添加第一只股票</h2><p>查看收盘走势、5 日和 20 日均线，设置单日涨跌幅预警。</p>';return}
+ const r=s.rows
+ $('detail').innerHTML=`<div class="row"><b>${selected}</b> ${s.source}<small>${s.checked?'最近尝试 '+s.checked:''}</small>
+ ${s.source==='文件'?'':'<button onclick="act(\'refresh\',selected)">更新</button>'}
+ <button onclick="if(confirm('移除该股及其本地数据？'))act('delete',selected)">移除</button></div>
+ <p><em>${s.error}</em></p>${r.length?`<div class="row"><b>¥ ${r.at(-1)[1].toFixed(2)}</b><span style="color:${color(s.change)}">${pct(s.change)}</span><small>行情日期 ${r.at(-1)[0]}</small></div>
+ <hr><div class="row"><span style="color:#00866c">收盘</span><em>MA5</em><span style="color:#8063cc">MA20</span><small></small>${[20,60,120].map(n=>`<button class="${period===n?'active':''}" onclick="period=${n};render()">${n}日</button>`).join('')}</div>
+ ${plot(r)}<em>${s.alerts.join(' · ')||'最新日线未触发预警'}</em>
+ <p>显示 ${Math.min(period,r.length)} 根日线。均线需足够历史数据，穿越判断需 21 根。</p>`:'暂无行情，请检查代码和网络。'}
+ <hr><div class="row">单日涨跌幅绝对值 ≥ <input id="limit" type="number" value="${s.limit}" step="0.1">% <button onclick="act('limit',selected,$('limit').value)">保存阈值</button></div>`
+}
+read().catch(()=>{$('msg').textContent='无法读取自选股'})
+setInterval(()=>{if(document.activeElement.id!=='limit')read().catch(()=>{$('msg').textContent='服务连接失败'})},60000)
+</script>
+</body>
+</html>
