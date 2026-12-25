@@ -1,6 +1,6 @@
 'use strict'
 let model, timer
-const tabs = ['scan', 'seats', 'review', 'watch']
+const tabs = ['scan', 'news', 'seats', 'review', 'watch']
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]))
 const num = x => x == null ? '—' : x.toFixed(2)
@@ -125,6 +125,7 @@ function renderDashboard() {
   renderPulse()
   renderSeats()
   renderHistory()
+  document.dispatchEvent(new Event('radar-updated'))
 }
 
 async function syncModel() {

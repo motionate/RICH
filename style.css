@@ -91,3 +91,42 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
  .reason{min-width:210px}
  #code{width:170px}
 }
+
+/* 财经快讯和同花顺联动 */
+#unread:not(:empty){background:#8ceab9;color:var(--ink);font-size:11px;border-radius:8px;padding:1px 5px;margin-left:4px}
+#ticker{display:flex;align-items:center;gap:16px;margin-bottom:18px;padding:14px 20px;background:#e8f4ef;border:1px solid #d1e7db}
+#ticker div{flex:1;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ticker span{font-size:13px}
+#ticker span:first-of-type{color:var(--muted)}
+#health,.byline,.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#health,.byline{color:var(--muted);font-size:13px}
+#health{margin:18px 0;gap:12px 30px}
+#newsQuery{min-width:240px;flex:1}
+.flash{display:grid;grid-template-columns:100px 1fr;gap:20px;padding:20px 6px;border-top:1px solid var(--line)}
+.flash time{font-size:17px;font-weight:600}
+.flash small{font-weight:400}
+.flash .tag,.symbol{padding:1px 5px;font-size:12px}
+.symbol{color:var(--green);font-weight:500}
+.byline a{margin-left:auto}
+.headline{font-size:16px;line-height:1.7;margin-top:6px;overflow-wrap:anywhere}
+#bridge{margin-bottom:20px}
+#bridge summary{font-weight:600}
+.actions{margin:14px 0;gap:9px}
+.actions button{padding:6px 11px}
+.actions a{margin-left:auto}
+#bridge textarea{width:100%;resize:vertical;font:15px/1.5 monospace;padding:12px;border:1px solid var(--line);border-radius:6px}
+#parsed{display:block;white-space:pre-line;max-height:140px;overflow:auto}
+#formula{background:#f4f7f5;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+#toast{position:fixed;z-index:2;bottom:35px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:12px 18px;border-radius:9px}
+@media(max-width:960px){nav{gap:15px}.bar{gap:18px}}
+@media(max-width:850px){.bar{gap:0}nav{gap:4px}nav a{font-size:13px}#newsQuery{min-width:0;flex:auto}}
+@media(max-width:580px){
+  #ticker{gap:6px;flex-wrap:wrap;padding:12px}
+  #ticker div{flex:0 0 100%;order:3}
+  #ticker span:last-child{margin-left:auto}
+  .flash{grid-template-columns:1fr;gap:4px}
+  .flash small{display:inline;margin-left:6px}
+  .byline{gap:6px}
+  #unread:not(:empty),#notice:not(:empty){margin-left:2px;font-size:10px;padding:0 3px}
+  .actions a{margin-left:0}
+}

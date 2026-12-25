@@ -2,6 +2,7 @@ import csv
 import json
 import math
 import re
+import queue
 import threading
 import time
 import urllib.request
@@ -9,12 +10,15 @@ from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import news
 import radar
+from stocklist import parse_list
 
 DB = Path(__file__).with_name('watch.json')
 CN = timezone(timedelta(hours=8))
 lock = threading.RLock()
 busy = set()
+pending = queue.Queue()
 
 
 def now():
@@ -105,6 +109,20 @@ def refresh(code):
             save(data)
 
 
+def add_list(codes):
+    with lock:
+        data = load()
+        new = [code for code in codes if code not in data]
+        for code in new:
+            data[code] = dict(id=time.time_ns(), rows=[], source='腾讯日线', limit=3,
+                              error='待更新', checked='')
+        if new:
+            save(data)
+            for code in new:
+                pending.put(code)
+        return new
+
+
 def schedule():
     last = None
     while True:
@@ -113,7 +131,12 @@ def schedule():
             for code in list(load()):
                 refresh(code)
             last = t.date() if (t.hour,t.minute) >= (15,30) else False
-        time.sleep(30)
+        try:
+            code = pending.get(timeout=30)
+        except queue.Empty:
+            continue
+        refresh(code)
+        time.sleep(0.3)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -127,9 +150,19 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == '/api/news':
+            etag, payload = self.server.feed.snapshot(self.headers.get('If-None-Match'))
+            self.send_response(200 if payload is not None else 304)
+            self.send_header('ETag', etag)
+            self.send_header('Cache-Control', 'private, no-cache')
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.end_headers()
+            if payload is not None:
+                self.wfile.write(json.dumps(payload, ensure_ascii=False).encode('utf-8'))
+            return
         if self.path == '/':
             return self.reply(DB.with_name('index.html').read_bytes())
-        if self.path in ('/dashboard.js', '/style.css'):
+        if self.path in ('/dashboard.js', '/news.js', '/bridge.js', '/style.css'):
             mime = 'text/css' if self.path.endswith('css') else 'text/javascript'
             return self.reply(DB.with_name(self.path[1:]).read_bytes(), mime=mime)
         if self.path == '/api/radar':
@@ -139,6 +172,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        if self.path in ('/api/list/preview', '/api/list/add') and self.headers.get('X-Rich') == '1':
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 2_000_000:
+                    raise ValueError('请提供不超过 2 MB 的非空文本')
+                codes = parse_list(self.rfile.read(size))
+                if self.path.endswith('/preview'):
+                    return self.reply(codes)
+                return self.reply(add_list(codes))
+            except ValueError as exc:
+                return self.reply(str(exc), 400)
         if self.path.startswith('/api/radar/') and self.headers.get('X-Rich') == '1':
             kind = self.path.removeprefix('/api/radar/')
             try:
@@ -186,6 +230,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1', 8765), Handler)
+    server.feed = news.Feed()
+    server.feed.start()
     threading.Thread(target=radar.schedule, daemon=True).start()
     threading.Thread(target=schedule, daemon=True).start()
     server.serve_forever()

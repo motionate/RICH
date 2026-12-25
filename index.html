@@ -7,6 +7,8 @@
 <title>RICH · 隔夜观察</title>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/dashboard.js"></script>
+<script defer src="/news.js"></script>
+<script defer src="/bridge.js"></script>
 </head>
 <body>
 <header>
@@ -17,22 +19,26 @@
       </svg>RICH
     </a>
     <nav>
-      <a href="#scan">隔夜筛选</a><a href="#seats">龙虎榜<span id="notice"></span></a>
+      <a href="#scan">隔夜筛选</a><a href="#news">财经快讯<span id="unread"></span></a><a href="#seats">龙虎榜<span id="notice"></span></a>
       <a href="#review">次日复盘</a><a href="#watch">我的自选</a>
     </nav>
     <div id="clock">北京时间</div>
   </div>
 </header>
 <main class="wrap">
+  <div id="toast" role="status" hidden></div>
   <p id="failure" role="alert"></p>
   <div id="scan">
     <div class="heading">
       <div><div class="eyebrow">A 股主板　/　T + 1</div><h1>隔夜观察池</h1></div>
       <button data-refresh="quotes" class="primary">刷新行情</button>
     </div>
+    <a href="#news" id="ticker" class="card" aria-label="浏览财经快讯">正在连接财经快讯…</a>
     <div class="layout">
       <div class="column">
         <article id="screen"></article>
+        <div class="actions"><button data-copy="picks">复制候选代码</button>
+          <button data-download="picks">导出 TXT</button><a href="#watch" id="toBridge">同花顺联动 →</a></div>
         <details class="card rules">
           <summary>筛选条件与打分方法</summary>
           <p>沪深主板，剔除 ST、退市标记、N/C 新股标记、除权除息标记、零波动及当前涨停的股票。要求成交额 ≥ 3 亿元、涨幅 2% 至 7%、换手率 3% 至 18%、量比 1.2 至 4。最高价不超过最低价的 1.10 倍，现价位于日内区间顶部 25%。</p>
@@ -41,6 +47,30 @@
       </div>
       <aside id="pulse"></aside>
     </div>
+  </div>
+  <div id="news" hidden>
+    <div class="heading">
+      <div><div class="eyebrow">全球市场　/　北京时间</div><h1>财经快讯</h1></div>
+      <span id="feedStatus" class="tag" role="status">正在同步</span>
+    </div>
+    <article>
+      <div class="filters">
+        <select id="newsScope" aria-label="快讯范围">
+          <option value="all">全部快讯</option><option value="related">与我相关</option>
+          <option value="watch">我的自选</option><option value="picks">隔夜候选</option>
+          <option value="seats">跟踪席位及上榜股</option>
+        </select>
+        <select id="newsSource" aria-label="快讯来源">
+          <option value="">全部来源</option><option>新浪财经</option><option>东方财富</option>
+        </select>
+        <input type="search" id="newsQuery" placeholder="代码或关键词，多个用逗号分隔" aria-label="筛选快讯">
+      </div>
+      <div id="health"></div>
+      <p id="newsError" class="warning" role="alert"></p>
+      <div id="newsList"></div>
+      <button id="showMore" hidden>查看更多</button>
+      <p>每 30 秒检查消息源。发布时间由原站提供，可能延迟。“与我相关”包含自选、候选、跟踪席位及其近期上榜股。标签按来源标注代码或标题文字匹配，仅供核对，快讯不参与打分。</p>
+    </article>
   </div>
   <div id="seats" hidden>
     <div class="heading">
@@ -74,22 +104,51 @@
     <div class="heading">
       <div><div class="eyebrow">日线　/　15:30 自动更新在线自选</div><h1>我的自选</h1></div>
     </div>
+<details id="bridge" class="card">
+  <summary>同花顺联动 · 批量导入与导出</summary>
+  <p>从同花顺复制自选股代码列，或选择导出的 CSV、TXT、TSV 文件。每批最多 300 只。只新增股票，保留已有自选、日线和阈值。</p>
+  <textarea id="codeList" rows="3" placeholder="600519&#10;000001" aria-label="待导入股票代码"></textarea>
+  <div class="actions">
+    <button id="parseCodes">识别代码</button>
+    <button id="chooseList">选择名单文件</button>
+    <input id="listFile" type="file" accept=".csv,.txt,.tsv" hidden>
+    <button class="primary" id="importCodes" hidden>确认添加</button>
+  </div>
+  <output id="parsed"></output>
+  <hr>
+  <div class="actions"><button data-copy="watch">复制自选代码</button><button data-download="watch">导出自选 TXT</button>
+    <button data-copy="picks">复制候选代码</button><button data-download="picks">导出候选 TXT</button></div>
+  <p>每行一个六位代码。可在支持文本导入的同花顺版本中导入或粘贴。请核对识别结果，客户端不同版本的功能可能有差异。</p>
+  <details>
+    <summary>同花顺日线条件选股公式 · 价格初筛</summary>
+    <p>在支持自定义条件选股的版本中，创建日线公式并粘贴以下内容。请选择沪深主板。该原创公式只判断涨幅和日内位置，成交额、量比、换手率、风险标记及最终评分以 RICH 为准。除权日昨收口径可能不同。</p>
+    <pre id="formula">P0:=REF(CLOSE,1);
+XG:P0&gt;0 AND CLOSE&gt;=P0*1.02 AND CLOSE&lt;=P0*1.07
+AND LOW&gt;0 AND HIGH&gt;LOW AND HIGH&lt;=LOW*1.10
+AND CLOSE&gt;=LOW+(HIGH-LOW)*0.75;</pre>
+    <button data-copy="formula">复制初筛公式</button>
+  </details>
+</details>
 <form id="add"><input id="code" placeholder="6 位代码，如 600519" maxlength="6" required><button>＋ 在线监控</button><label>导入日线<input hidden type="file" id="file" accept=".csv,.txt,.tsv"></label></form>
 <p>先填代码，再选择在线监控或导入同花顺 CSV / TXT（日期、收盘价）。文件需手动更新。</p>
 <p id="msg" role="status"></p>
 <section><aside id="list"></aside><article id="detail"></article></section>
 
   </div>
-  <footer>北京时间 · 运行期间工作日 14:40、14:50 筛选，15:10 更新复盘行情，17:30、19:30 查询龙虎榜。<br>行情可能延迟，隔夜有跳空、停牌和跌停无法卖出等风险。仅供观察，不自动交易。</footer>
+  <footer>财经快讯每 30 秒检查一次 · 北京时间 · 运行期间工作日 14:40、14:50 筛选，15:10 更新复盘行情，17:30、19:30 查询龙虎榜。<br>行情可能延迟，隔夜有跳空、停牌和跌停无法卖出等风险。仅供观察，不自动交易。</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id)
-let data={}, selected='', period=60
+let data={}, selected='', period=60, pendingTimer
 const pct=x=>x==null?'待更新':(x>0?'+':'')+x.toFixed(2)+'%'
 const color=x=>x>0?'#c93945':x<0?'#078463':'#536776'
 async function read(){
  const res=await fetch('/api')
  data=await res.json()
+ clearTimeout(pendingTimer)
+ if (Object.values(data).some(s=>s.error==='待更新')) {
+   pendingTimer=setTimeout(()=>read().catch(()=>{$('msg').textContent='服务连接失败'}),3000)
+ }
  if(!data[selected]) selected=Object.keys(data)[0]
  render()
 }
@@ -126,13 +185,15 @@ function render(){
  const s=data[selected]
  if(!s){$('detail').innerHTML='<h2>添加第一只股票</h2><p>查看收盘走势、5 日和 20 日均线，设置单日涨跌幅预警。</p>';return}
  const r=s.rows
- $('detail').innerHTML=`<div class="row"><b>${selected}</b> ${s.source}<small>${s.checked?'最近尝试 '+s.checked:''}</small>
+ $('detail').innerHTML=`<div class="row"><b>${selected}</b> ${s.source}
+ <a href="https://stockpage.10jqka.com.cn/${selected}/" target="_blank" rel="noopener noreferrer">同花顺个股页 ↗</a>
+ <button data-copy="selected">复制代码</button><small>${s.checked?'最近尝试 '+s.checked:''}</small>
  ${s.source==='文件'?'':'<button onclick="act(\'refresh\',selected)">更新</button>'}
  <button onclick="if(confirm('移除该股及其本地数据？'))act('delete',selected)">移除</button></div>
- <p><em>${s.error}</em></p>${r.length?`<div class="row"><b>¥ ${r.at(-1)[1].toFixed(2)}</b><span style="color:${color(s.change)}">${pct(s.change)}</span><small>行情日期 ${r.at(-1)[0]}</small></div>
+ <p><em>${s.error==="待更新"?"":s.error}</em></p>${r.length?`<div class="row"><b>¥ ${r.at(-1)[1].toFixed(2)}</b><span style="color:${color(s.change)}">${pct(s.change)}</span><small>行情日期 ${r.at(-1)[0]}</small></div>
  <hr><div class="row"><span style="color:#00866c">收盘</span><em>MA5</em><span style="color:#8063cc">MA20</span><small></small>${[20,60,120].map(n=>`<button class="${period===n?'active':''}" onclick="period=${n};render()">${n}日</button>`).join('')}</div>
  ${plot(r)}<em>${s.alerts.join(' · ')||'最新日线未触发预警'}</em>
- <p>显示 ${Math.min(period,r.length)} 根日线。均线需足够历史数据，穿越判断需 21 根。</p>`:'暂无行情，请检查代码和网络。'}
+ <p>显示 ${Math.min(period,r.length)} 根日线。均线需足够历史数据，穿越判断需 21 根。</p>`:s.error==='待更新'?'正在排队获取日线…':'暂无行情，请检查代码和网络。'}
  <hr><div class="row">单日涨跌幅绝对值 ≥ <input id="limit" type="number" value="${s.limit}" step="0.1">% <button onclick="act('limit',selected,$('limit').value)">保存阈值</button></div>`
 }
 read().catch(()=>{$('msg').textContent='无法读取自选股'})

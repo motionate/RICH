@@ -1,4 +1,7 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from queue import Queue
 from unittest.mock import patch
 import app
 
@@ -21,3 +24,17 @@ class Tests(unittest.TestCase):
     def test_online_format(self, request):
         request.return_value.__enter__.return_value.read.return_value = b'{"data":{"sh600519":{"qfqday":[["2025-01-02","9","10"],["2025-01-03","10","11"]]}}}'
         self.assertEqual(app.fetch('600519')[-1][1],11)
+
+
+    def test_bulk_import_preserves_existing_stock(self):
+        with TemporaryDirectory() as root, patch.object(app, 'DB', Path(root) / 'watch.json'), \
+                patch.object(app, 'pending', Queue()):
+            existing = {'source': '文件', 'limit': 6, 'rows': [['2026-01-05', 12.5]]}
+            app.save({'600519': existing})
+            imported = app.add_list(['600519', '000001'])
+            self.assertEqual(imported, ['000001'])
+            self.assertEqual(app.add_list(imported), [])
+            self.assertEqual(app.load()['600519'], existing)
+            self.assertEqual(app.load()['000001']['source'], '腾讯日线')
+            self.assertEqual(app.pending.get_nowait(), '000001')
+            self.assertTrue(app.pending.empty())
