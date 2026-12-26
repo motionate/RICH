@@ -1,3 +1,4 @@
+import argparse
 import csv
 import json
 import math
@@ -10,6 +11,8 @@ from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import events
+import sentiment
 import news
 import radar
 from stocklist import parse_list
@@ -107,6 +110,7 @@ def refresh(code):
                 data[code]['rows'] = rows
             data[code].update(error=error, checked=now().strftime('%m-%d %H:%M'))
             save(data)
+        events.send("watch")
 
 
 def add_list(codes):
@@ -150,6 +154,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == '/api/events':
+            return events.serve(self)
+        if self.path == '/api/sentiment':
+            return self.reply(self.server.mood.snapshot())
         if self.path == '/api/news':
             etag, payload = self.server.feed.snapshot(self.headers.get('If-None-Match'))
             self.send_response(200 if payload is not None else 304)
@@ -162,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == '/':
             return self.reply(DB.with_name('index.html').read_bytes())
-        if self.path in ('/dashboard.js', '/news.js', '/bridge.js', '/style.css'):
+        if self.path in ('/dashboard.js', '/market.js', '/news.js', '/bridge.js', '/style.css'):
             mime = 'text/css' if self.path.endswith('css') else 'text/javascript'
             return self.reply(DB.with_name(self.path[1:]).read_bytes(), mime=mime)
         if self.path == '/api/radar':
@@ -172,6 +180,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        if self.path == '/api/sentiment' and self.headers.get('X-Rich') == '1':
+            started = self.server.mood.start(force=True)
+            return self.reply({'started': started}, 202)
         if self.path in ('/api/list/preview', '/api/list/add') and self.headers.get('X-Rich') == '1':
             try:
                 size = int(self.headers.get('Content-Length', 0))
@@ -220,18 +231,59 @@ class Handler(BaseHTTPRequestHandler):
                     if not 0 < value <= 100:
                         raise ValueError
                     data[code]['limit'] = value
+                if op in ('add', 'refresh'):
+                    if code not in data or data[code]['source'] != '腾讯日线':
+                        raise ValueError
+                    data[code]['error'] = '待更新'
                 save(data)
             if op in ('add','refresh'):
-                refresh(code)
+                pending.put(code)
+                return self.reply(True, 202)
             self.reply(True)
         except (ValueError, KeyError, IndexError, csv.Error):
             self.reply('请检查阈值或文件，至少需要两天有效的日期和收盘价',400)
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64
+
+
+def subscriptions():
+    items = radar.load().get('quotes', {}).get('rows', [])
+    return list(dict.fromkeys([*load(), *(r['code'] for r in items)]))
+
+
+def terminal(custom):
+    try:
+        if custom:
+            from local_provider import run
+        else:
+            from ifind_local import run
+        run(subscriptions, events.emit)
+    except Exception as exc:
+        events.emit({'status': '本机数据源启动失败 · ' + type(exc).__name__})
+
+
 if __name__ == '__main__':
-    server = ThreadingHTTPServer(('127.0.0.1', 8765), Handler)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--open', action='store_true', help='启动后打开本机市场情绪页')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--ifind', action='store_true', help='Windows 本机 iFinD 最新行情查询')
+    modes.add_argument('--stream', action='store_true', help='启用自备的本地授权推送适配器')
+    args = parser.parse_args()
+    server = Server(('127.0.0.1', 8765), Handler)
     server.feed = news.Feed()
+    server.feed.notify = lambda: events.send('news')
     server.feed.start()
+    server.mood = sentiment.Service()
+    server.mood.notify = lambda: events.send('mood')
+    threading.Thread(target=server.mood.schedule, daemon=True).start()
+    if args.ifind or args.stream:
+        threading.Thread(target=terminal, args=(args.stream,), daemon=True).start()
     threading.Thread(target=radar.schedule, daemon=True).start()
     threading.Thread(target=schedule, daemon=True).start()
+    if args.open:
+        import webbrowser
+        threading.Thread(target=webbrowser.open, args=('http://127.0.0.1:8765/#market',), daemon=True).start()
+    print('RICH http://127.0.0.1:8765/#market', flush=True)
     server.serve_forever()

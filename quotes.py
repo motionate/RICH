@@ -16,6 +16,7 @@ STOCK_LIST = 'https://static.cninfo.com.cn/new/data/szse_stock.json'
 MARKET = 'https://qt.gtimg.cn/q='
 BATCH_SIZE = 480
 _lock = threading.Lock()
+_names = {}
 _pool = None
 _snapshot = None
 
@@ -41,8 +42,15 @@ def _universe():
                     and re.fullmatch(r'(?:60[0135]|688|00[0123]|30[012])[0-9]{3}', s['code'])})
     if not all(any(c.startswith(prefix) for c in codes) for prefix in ('00', '30', '60', '688')):
         raise ValueError('巨潮股票池缺少沪深板块')
+    _names.update({s['code']: s.get('zwjc') or '' for s in stocks if s['category'] == 'A股'})
     _pool = (today, codes)
     return codes
+
+
+def stock_names():
+    with _lock:
+        codes = _universe()
+        return {c: _names.get(c, '') for c in codes}
 
 
 def _symbol(code):
@@ -73,8 +81,9 @@ def _parse(raw, requested):
         name = f[1].strip()
         if not name or not 0 < low <= price <= high or min(amount, turnover, ratio, upper) <= 0:
             continue
+        lower = float(f[48]) if re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', f[48]) else None
         rows[f[2]] = dict(code=f[2], name=name, price=price, pct=pct, high=high, low=low,
-                          amount=round(amount, 2), turnover=turnover, ratio=ratio, upper=upper,
+                          amount=round(amount, 2), lower=lower, turnover=turnover, ratio=ratio, upper=upper,
                           asof=dt.strftime('%Y-%m-%d %H:%M'))
     return rows
 

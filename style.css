@@ -130,3 +130,73 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
   #unread:not(:empty),#notice:not(:empty){margin-left:2px;font-size:10px;padding:0 3px}
   .actions a{margin-left:0}
 }
+
+/* 市场情绪 */
+body:has(#market:not([hidden])),body.report{background:#09121e;color:#e8f1ff;--ink:#e8f1ff;--line:#273d54;--muted:#9db1c9;--green:#66d7e6}
+body:has(#market:not([hidden])) header,.report header{background:#111f31;border-bottom:1px solid var(--line)}
+body:has(#market:not([hidden])) :is(nav .current,.brand svg){color:#58e0ea;border-color:#58e0ea}
+#market .heading{margin:26px 0 20px}
+#market .primary{color:#061628;background:#65dcec}
+#moodInsight,#latency,.moodPanel{background:#101c2b;color:var(--ink);border:1px solid #2b435b;border-radius:15px;padding:24px}
+#market .up{color:#ff7079}
+#market .down{color:#42d4a0}
+#market .warning,#moodError{color:#f8c465}
+#moodError:not(:empty){padding-bottom:12px}
+.moodPanel p{margin:5px 0 16px}
+.moodPanel summary{color:var(--green);margin-top:14px;font-size:13px}
+.moodPanel details p{margin:10px 0}
+.switch{display:flex;border:1px solid #2d435b;background:#0a1523;border-radius:8px;padding:3px}
+.switch button{border:none;border-radius:6px;background:none;color:#a4b5c9;font-size:13px;white-space:nowrap;padding:6px 13px}
+.switch button[aria-pressed=true]{background:#1b3a4b;color:#7ce5f1}
+#moodCards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.metric{border-radius:10px;background:#0a1523;padding:15px 18px}
+.metric span{color:var(--muted)}
+.metric>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.metric b{font-size:32px;line-height:1.4}
+.metric svg{width:45%;height:auto;overflow:visible}
+.metric.repeat{color:#57d5e9}
+.metric.fail{color:#ffca62}
+#moodTable .scroll{margin:18px 0 0}
+#moodTable th{color:#aabece;background:#1a2d43;font-weight:550}
+#moodTable th,#moodTable td{border-color:var(--line);padding:10px 12px;font-size:14px}
+#moodTable td:nth-child(6){color:#ffca62}
+#moodTable tr.chosen{background:#182d41;font-weight:700}
+#moodTable tbody tr{cursor:pointer}
+#moodTable tbody tr:hover{background:#1b3349}
+#moodTable button{background:transparent;color:inherit;border:0;padding:0}
+#moodTable button:hover{color:var(--green)}
+#moodInsight{margin-top:18px;background:linear-gradient(115deg,#113042,#101c2b 65%);border-color:#28566d}
+#moodInsight h2{font-size:23px}
+#moodInsight p{color:#c6d8e6;font-size:15px}
+.leaders{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0;font-size:13px}
+.leaders span{color:#bfe3f2;border:1px solid #2c4f65;padding:4px 8px;border-radius:5px}
+#moodLink:not([hidden]),#liveStrip:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px;padding:12px 20px;border:1px solid var(--line);border-radius:12px;margin:14px 0}
+#moodLink:not([hidden]){background:white}
+#moodLink b{margin-left:auto}
+#liveStrip small{color:inherit}
+#liveStrip .warning{color:#ec9a36}
+@media(max-width:1050px){.bar{gap:14px}nav{gap:14px}#clock{font-size:12px}}
+@media(max-width:920px){
+ .bar{flex-wrap:wrap;gap:0;padding-top:14px}
+ nav{order:3;width:100%;gap:15px;overflow-x:auto;white-space:nowrap}
+ nav a{font-size:14px;padding:12px 0}
+ #moodCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #moodTable tr>*:first-child{position:sticky;left:0;background:#14283d}
+}
+@media(max-width:600px){
+ #moodInsight,#latency,.moodPanel{padding:14px}
+ #moodCards{gap:8px}
+ #moodTable th,#moodTable td{font-size:13px;padding:10px 8px}
+ .metric{padding:12px}
+ .metric b{font-size:25px}
+ .metric span{font-size:12px}
+ .moodPanel .line{align-items:flex-start;gap:6px}
+ .moodPanel .line p{font-size:12px}
+ .switch button{padding:5px 8px}
+}
+@media(max-width:540px){
+ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:0 6px;padding-top:6px}
+ nav a{text-align:center;padding:6px 0}
+ .moodPanel .line{flex-wrap:wrap;margin-bottom:12px}
+ .moodPanel .line p{margin-bottom:0}
+}

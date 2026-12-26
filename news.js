@@ -58,7 +58,7 @@
     const connected = states.filter(([,s]) => s.success && !s.error).length
     const valid = !offline && connected > 0
     const status = offline ? '服务连接中断' : !connected ? '等待连接' :
-      connected === states.length ? '正在监听' : '部分来源异常'
+      connected === states.length ? '公开源 · 轮询' : '部分来源异常'
     $('feedStatus').className = valid ? 'tag live' : 'tag warning'
     $('feedStatus').textContent = status
     $('health').innerHTML = states.map(([name, s]) => {
@@ -108,5 +108,6 @@
   window.addEventListener('hashchange', () => { updateBadge(); renderList() })
   document.addEventListener('visibilitychange', updateBadge)
   document.addEventListener('radar-updated', renderList)
+  document.addEventListener('news-update', sync)
   sync()
 })()

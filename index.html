@@ -7,6 +7,7 @@
 <title>RICH · 隔夜观察</title>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/dashboard.js"></script>
+<script defer src="/market.js"></script>
 <script defer src="/news.js"></script>
 <script defer src="/bridge.js"></script>
 </head>
@@ -19,7 +20,7 @@
       </svg>RICH
     </a>
     <nav>
-      <a href="#scan">隔夜筛选</a><a href="#news">财经快讯<span id="unread"></span></a><a href="#seats">龙虎榜<span id="notice"></span></a>
+      <a href="#scan">隔夜筛选</a><a href="#market">市场情绪</a><a href="#news">财经快讯<span id="unread"></span></a><a href="#seats">龙虎榜<span id="notice"></span></a>
       <a href="#review">次日复盘</a><a href="#watch">我的自选</a>
     </nav>
     <div id="clock">北京时间</div>
@@ -28,12 +29,14 @@
 <main class="wrap">
   <div id="toast" role="status" hidden></div>
   <p id="failure" role="alert"></p>
+  <div id="liveStrip" hidden></div>
   <div id="scan">
     <div class="heading">
       <div><div class="eyebrow">A 股主板　/　T + 1</div><h1>隔夜观察池</h1></div>
       <button data-refresh="quotes" class="primary">刷新行情</button>
     </div>
     <a href="#news" id="ticker" class="card" aria-label="浏览财经快讯">正在连接财经快讯…</a>
+    <a href="#market" id="moodLink" hidden></a>
     <div class="layout">
       <div class="column">
         <article id="screen"></article>
@@ -47,6 +50,32 @@
       </div>
       <aside id="pulse"></aside>
     </div>
+  </div>
+  <div id="market" hidden>
+    <div class="heading">
+      <div><div class="eyebrow">沪深 A 股　/　收盘复盘</div><h1>市场情绪</h1></div>
+      <button id="syncMood" class="primary">更新数据</button>
+    </div>
+    <div class="moodPanel">
+      <div class="line"><div><h2>市场情绪表</h2><p id="moodDate">正在读取收盘数据</p></div>
+        <div class="switch"><button id="spanFive">近 5 日</button><button id="spanTen">近 10 日</button></div>
+      </div>
+      <div id="moodError" role="status"></div>
+      <div id="moodCards"></div>
+      <div id="moodTable"></div>
+      <details><summary>指标口径与缺数原因</summary>
+        <p>沪深主板、创业板与科创板，剔除北交所及带 ST、退市标记的证券。收盘快照按报价涨跌停价判断。通达信历史日线以最新名称过滤，按未复权前收和常规 10% / 20% 涨跌幅估算，排除新股前五个交易日及前收不连续的样本。除权、停复牌或风险标记变动可能产生偏差。</p>
+        <p>摸板未封率 = 最高价触及涨停但收盘未封的家数 ÷ 全部摸板家数。东财炸板率 = 东财炸板池 ÷（东财涨停池 + 炸板池）。缺少全市场快照或日线包时用东财专题计算可核实的项目，不替代摸板口径。</p>
+        <p>连板要求连续两个交易日涨停。晋级率统计昨日连板股今日再涨停的比例。涨停和连板溢价分别是昨日相应股票今日有效涨跌幅的算术平均。市场均涨幅指当日样本等权平均涨跌幅。— 表示无有效数据或分母为零。点日期查看样本覆盖。</p>
+      </details>
+    </div>
+    <article id="moodInsight" hidden></article>
+    <details class="card rules" id="latency"><summary>数据链路与 800 ms 延迟检查</summary>
+      <p id="localLatency">读取本地缓存中…</p>
+      <p id="vendor">本机授权数据源未启用。</p>
+      <p id="delivery">等待带毫秒级发布时间的推送。</p>
+      <p>公开行情是批量快照，公开快讯按 30 秒轮询，均无法满足 800 ms 发布到显示的上限。iFinD 最近一笔查询也不等于实时推送。只有具备毫秒源时间的授权推送才能核验，时钟必须同步。</p>
+    </details>
   </div>
   <div id="news" hidden>
     <div class="heading">

@@ -1,4 +1,5 @@
 """尾盘筛选与龙虎榜观察。市场快照独立打分，不读取龙虎榜。"""
+import events
 import json
 import math
 import re
@@ -199,6 +200,7 @@ def update(kind):
     finally:
         with LOCK:
             RUNNING.discard(kind)
+        events.send("radar")
 
 
 def start(kind, words=None):

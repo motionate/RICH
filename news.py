@@ -116,6 +116,7 @@ def delay_for(exc, failures, current):
 class Feed:
     def __init__(self, path=Path(__file__).with_name('news.json')):
         self.path = path
+        self.notify = lambda: None
         self.lock = threading.Lock()
         self.status = {name: {'failures': 0} for name in URLS}
         self.version = uuid4().hex
@@ -177,6 +178,7 @@ class Feed:
             started = time.monotonic()
             try:
                 delay = self.poll(source)
+                self.notify()
                 if delay == INTERVAL:
                     delay = max(1, delay - (time.monotonic() - started))
             except Exception as exc:

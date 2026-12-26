@@ -8,7 +8,7 @@ def sample(code='000001', **overrides):
     fields = [''] * 58
     for key, value in {
         '1': '平安银行', '2': code, '3': '12.06', '30': '20261225161444', '32': '-1.21',
-        '33': '12.13', '34': '12.01', '37': '96821', '38': '0.41', '47': '13.27',
+        '33': '12.13', '34': '12.01', '37': '96821', '38': '0.41', '47': '13.27', '48': '10.85',
         '49': '0.63', '57': '96821.2327', **overrides,
     }.items():
         fields[int(key)] = value
@@ -20,7 +20,7 @@ class QuoteTests(unittest.TestCase):
         row = quotes._parse(sample(), {'000001'})['000001']
         self.assertEqual(row, dict(code='000001', name='平安银行', price=12.06, pct=-1.21,
                                    high=12.13, low=12.01, amount=968212327, turnover=0.41,
-                                   upper=13.27, ratio=0.63, asof='2026-12-25 16:14'))
+                                   upper=13.27, lower=10.85, ratio=0.63, asof='2026-12-25 16:14'))
 
     def test_bad_quotes_skipped(self):
         for update in ({'30': ''}, {'38': '0'}, {'34': '0'}, {'32': 'nan'},
